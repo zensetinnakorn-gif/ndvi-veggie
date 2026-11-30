@@ -1,0 +1,1149 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>เซนเซอร์ตาเปล่า: คัดผัก NDVI</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@400;600;700;800&family=Orbitron:wght@700;900&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --cardboard-light: #dfb68c;
+      --cardboard-mid: #c99968;
+      --cardboard-dark: #8c5e35;
+      --soil-dark: #3b231d;
+      --soil-mid: #53332b;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    body {
+      font-family: 'Kanit', sans-serif;
+      background-color: #f6f1e7;
+      background-image:
+        radial-gradient(#d7ccc8 1.2px, transparent 1.2px),
+        radial-gradient(#e0d6cc 1.2px, #f6f1e7 1.2px);
+      background-size: 26px 26px;
+      background-position: 0 0, 13px 13px;
+      margin: 0;
+      padding: 0;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      overflow-x: hidden;
+    }
+
+    /* Handmade Cardboard Booth Styling */
+    .cardboard-booth {
+      background: linear-gradient(155deg, #e2ba90 0%, #cca072 55%, #bc8d5d 100%);
+      border: 4px solid #7d522b;
+      box-shadow:
+        0 14px 32px rgba(59, 35, 29, 0.28),
+        inset 0 2px 5px rgba(255, 255, 255, 0.45),
+        inset 0 -5px 10px rgba(93, 64, 55, 0.35);
+      position: relative;
+    }
+
+    /* Corrugated cardboard edge texture */
+    .cardboard-edge-strip {
+      background-image: repeating-linear-gradient(
+        90deg,
+        rgba(93, 64, 55, 0.22) 0px,
+        rgba(93, 64, 55, 0.22) 3px,
+        transparent 3px,
+        transparent 6px
+      );
+    }
+
+    .paper-cutout {
+      background: #ffffff;
+      border: 4px solid #3e2723;
+      box-shadow: 0 6px 0 #8c5e35, 0 10px 18px rgba(0, 0, 0, 0.18);
+    }
+
+    .pink-cutout {
+      background: #fff1f5;
+      border: 4px solid #f48fb1;
+      box-shadow: 0 5px 0 #c2185b33, 0 8px 14px rgba(0, 0, 0, 0.12);
+    }
+
+    /* 7-Segment Red LED Digital Timer */
+    .led-timer-box {
+      font-family: 'Orbitron', monospace;
+      background: #170404;
+      border: 4px solid #424242;
+      box-shadow: inset 0 0 14px #000000, 0 4px 8px rgba(0, 0, 0, 0.45);
+      color: #ff2626;
+      text-shadow: 0 0 8px #ff2626, 0 0 18px #ff0000;
+      letter-spacing: 2px;
+    }
+
+    .led-urgent {
+      animation: ledBlink 0.45s infinite alternate;
+    }
+
+    @keyframes ledBlink {
+      from { color: #ff2626; text-shadow: 0 0 8px #ff2626; }
+      to { color: #ff9e80; text-shadow: 0 0 18px #ff1744, 0 0 28px #ff0000; }
+    }
+
+    /* Farm Scene & Soil Grid */
+    .farm-backdrop {
+      background: linear-gradient(180deg, #5ea0e8 0%, #98ccf8 31%, #66bb6a 31%, #43a047 37%, #5a3a2f 37%, #3a221b 100%);
+      position: relative;
+      overflow: hidden;
+    }
+
+    .soil-bed-pattern {
+      background:
+        repeating-linear-gradient(
+          90deg,
+          rgba(0, 0, 0, 0.2) 0px,
+          rgba(0, 0, 0, 0.2) 2px,
+          transparent 2px,
+          transparent 33.33%
+        ),
+        repeating-linear-gradient(
+          0deg,
+          rgba(255, 255, 255, 0.04) 0px,
+          rgba(255, 255, 255, 0.04) 2px,
+          transparent 2px,
+          transparent 33.33%
+        ),
+        radial-gradient(circle at 50% 50%, #5a3a2f 0%, #3a221b 100%);
+    }
+
+    /* Optical Filter Reveal Layer:
+       Covers the entire farm scene, clipped strictly to the Red Acrylic Paddle rectangle!
+       Turns all green vegetables underneath into warm orange-red filtered tones AND reveals the dark red "!" spots! */
+    #red-filter-optical-layer {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 25;
+      clip-path: inset(50% 50% 50% 50% round 12px);
+    }
+
+    .red-filter-tint {
+      position: absolute;
+      inset: 0;
+      background: rgba(215, 25, 20, 0.52);
+      mix-blend-mode: multiply;
+    }
+
+    .red-filter-warmth {
+      position: absolute;
+      inset: 0;
+      background: rgba(255, 65, 30, 0.24);
+      mix-blend-mode: color;
+    }
+
+    /* Draggable Red Plastic Paddle (แว่นขยาย NDVI จำลอง) */
+    #ndvi-paddle {
+      position: absolute;
+      width: 185px;
+      height: 132px;
+      z-index: 30;
+      cursor: grab;
+      touch-action: none;
+      transform: translate(-50%, -50%) rotate(-3deg);
+      transition: transform 0.08s ease-out;
+    }
+
+    #ndvi-paddle:active {
+      cursor: grabbing;
+      transform: translate(-50%, -50%) rotate(-1deg) scale(1.03);
+    }
+
+    .acrylic-frame {
+      width: 100%;
+      height: 100%;
+      background: linear-gradient(135deg, rgba(255, 50, 50, 0.22), rgba(190, 0, 0, 0.28));
+      border: 3.5px solid rgba(175, 10, 10, 0.9);
+      border-radius: 12px;
+      box-shadow:
+        0 12px 24px rgba(0, 0, 0, 0.38),
+        inset 0 0 16px rgba(255, 110, 110, 0.45),
+        inset 2px 2px 5px rgba(255, 255, 255, 0.55);
+      position: relative;
+      overflow: hidden;
+    }
+
+    /* Glossy plastic specular reflection */
+    .acrylic-frame::before {
+      content: '';
+      position: absolute;
+      top: -45%;
+      left: -35%;
+      width: 170%;
+      height: 65%;
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.36) 0%, rgba(255, 255, 255, 0) 100%);
+      transform: rotate(-22deg);
+      pointer-events: none;
+    }
+
+    .paddle-handle {
+      position: absolute;
+      bottom: -72px;
+      left: 18px;
+      width: 26px;
+      height: 78px;
+      background: linear-gradient(90deg, #262626, #4d4d4d, #1c1c1c);
+      border: 2.5px solid #111111;
+      border-top: none;
+      border-radius: 0 0 14px 14px;
+      transform: rotate(15deg);
+      transform-origin: top center;
+      box-shadow: 4px 7px 12px rgba(0, 0, 0, 0.42);
+      pointer-events: none;
+    }
+
+    /* Animations */
+    @keyframes popBounce {
+      0% { transform: scale(0.5); opacity: 0; }
+      75% { transform: scale(1.08); }
+      100% { transform: scale(1); opacity: 1; }
+    }
+
+    @keyframes headShake {
+      0%, 100% { transform: translateX(0); }
+      20% { transform: translateX(-6px) rotate(-4deg); }
+      40% { transform: translateX(6px) rotate(4deg); }
+      60% { transform: translateX(-4px); }
+      80% { transform: translateX(4px); }
+    }
+
+    @keyframes gentleBob {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-4px); }
+    }
+
+    .anim-pop { animation: popBounce 0.35s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards; }
+    .anim-shake { animation: headShake 0.35s ease-in-out; }
+    .anim-bob { animation: gentleBob 2.6s ease-in-out infinite; }
+
+    .plant-btn {
+      transition: transform 0.14s ease;
+    }
+    .plant-btn:active {
+      transform: scale(0.92);
+    }
+
+    #confetti-canvas {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 100;
+    }
+  </style>
+</head>
+<body class="p-2 sm:p-4">
+
+  <canvas id="confetti-canvas"></canvas>
+
+  <!-- Main Cardboard Booth Wrapper -->
+  <main class="w-full max-w-4xl cardboard-booth rounded-3xl p-3 sm:p-5">
+
+    <!-- Top Paper-Cutout Header Banner -->
+    <header class="paper-cutout rounded-3xl px-3 py-2.5 sm:px-6 sm:py-3.5 mb-3 sm:mb-4 flex items-center justify-between gap-2 relative">
+      <!-- Left Lettuce Craft Cutout -->
+      <div class="w-12 h-12 sm:w-16 sm:h-16 flex-shrink-0 anim-bob">
+        <svg viewBox="0 0 100 100" class="w-full h-full drop-shadow">
+          <path d="M50 88 C28 88, 16 70, 20 52 C12 45, 16 30, 28 26 C30 14, 44 10, 50 18 C56 10, 70 14, 72 26 C84 30, 88 45, 80 52 C84 70, 72 88, 50 88 Z" fill="#7cb342" stroke="#33691e" stroke-width="4"/>
+          <path d="M50 86 C34 84, 24 68, 28 52 C22 44, 26 32, 36 30 C40 20, 48 20, 50 26 C52 20, 60 20, 64 30 C74 32, 78 44, 72 52 C76 68, 66 84, 50 86 Z" fill="#9ccc65"/>
+          <path d="M50 85 L50 35 M50 68 L35 55 M50 60 L65 48 M50 48 L38 38" stroke="#dcedc8" stroke-width="3.5" stroke-linecap="round"/>
+        </svg>
+      </div>
+
+      <!-- Center Title -->
+      <div class="text-center flex-1">
+        <div id="challenge-banner" class="hidden inline-flex items-center gap-1 text-xs font-extrabold text-rose-700 bg-rose-100 px-2.5 py-0.5 rounded-full border border-rose-300 mb-0.5">
+          <span>🔥 โหมดท้าดวลจากเพื่อน!</span>
+        </div>
+        <h1 class="text-xl sm:text-3xl md:text-4xl font-extrabold tracking-tight text-stone-800 leading-tight">
+          เซนเซอร์ตาเปล่า: <span class="text-green-700">คัดผัก NDVI</span>
+        </h1>
+      </div>
+
+      <!-- Right Magnifying Glass Cutout + Sound Button -->
+      <div class="flex items-center gap-1.5 sm:gap-2">
+        <div class="hidden sm:block w-14 h-14 flex-shrink-0">
+          <svg viewBox="0 0 100 100" class="w-full h-full drop-shadow">
+            <line x1="66" y1="66" x2="90" y2="90" stroke="#37474f" stroke-width="11" stroke-linecap="round"/>
+            <circle cx="44" cy="44" r="30" fill="#e8f5e9" stroke="#37474f" stroke-width="7"/>
+            <path d="M44 62 C32 62, 26 50, 32 38 C36 30, 44 26, 44 26 C44 26, 52 30, 56 38 C62 50, 56 62, 44 62 Z" fill="#8bc34a" stroke="#33691e" stroke-width="2.5"/>
+            <path d="M44 60 L44 34 M44 50 L36 43 M44 45 L52 39" stroke="#dcedc8" stroke-width="2" stroke-linecap="round"/>
+          </svg>
+        </div>
+        <button id="sound-btn" title="เปิด/ปิดเสียงเอฟเฟกต์" class="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-amber-100 hover:bg-amber-200 border-2 border-stone-700 flex items-center justify-center text-stone-800 shadow active:scale-95 transition cursor-pointer">
+          <span id="sound-icon" class="text-lg sm:text-xl">🔊</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Content Grid -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-3 sm:gap-4 items-stretch">
+
+      <!-- Left Column: Instruction Board ("วิธีเล่น") & Progress -->
+      <aside class="lg:col-span-4 flex flex-col justify-between gap-3">
+        
+        <!-- Pink Craft Cutout Instruction Sign -->
+        <div class="pink-cutout rounded-3xl p-3.5 sm:p-4 relative">
+          <div class="flex items-center justify-between gap-2 mb-2.5">
+            <h2 class="text-lg sm:text-xl font-extrabold text-stone-800 bg-rose-200 px-3 py-0.5 rounded-xl border border-rose-300">
+              วิธีเล่น
+            </h2>
+            <span class="text-xs font-extrabold bg-pink-600 text-white px-2.5 py-1 rounded-full shadow-sm">
+              เจอครบ 3 ต้น รับรางวัลเลย!
+            </span>
+          </div>
+
+          <ol class="space-y-2.5 text-sm sm:text-base text-stone-800 font-medium leading-snug">
+            <li class="flex items-start gap-2">
+              <span class="bg-red-600 text-white font-bold w-6 h-6 rounded-full flex items-center justify-center flex-shrink-0 text-xs mt-0.5 shadow">1</span>
+              <span>ใช้<strong>แว่นขยาย NDVI จำลอง (แผ่นพลาสติกสีแดง)</strong> ส่องหาผักที่มีจุดสีซ่อนอยู่</span>
+            </li>
+            <li class="flex items-start gap-2">
+              <span class="bg-green-600 text-white font-bold w-6 h-6 rounded-full flex items-center justify-center flex-shrink-0 text-xs mt-0.5 shadow">2</span>
+              <span>หาให้ครบ <strong>3 ต้น</strong> ภายใน <strong>15 วินาที!</strong> (คลิกหรือแตะที่ต้นผัก)</span>
+            </li>
+          </ol>
+
+          <!-- Progress Counter -->
+          <div class="mt-3.5 pt-3 border-t-2 border-dashed border-rose-300 flex items-center justify-between">
+            <span class="text-sm font-bold text-stone-700">คัดผักป่วยได้แล้ว:</span>
+            <div id="progress-dots" class="flex items-center gap-1.5">
+              <span class="w-8 h-8 rounded-full bg-white border-2 border-stone-400 flex items-center justify-center text-sm font-bold text-stone-400 shadow-inner">1</span>
+              <span class="w-8 h-8 rounded-full bg-white border-2 border-stone-400 flex items-center justify-center text-sm font-bold text-stone-400 shadow-inner">2</span>
+              <span class="w-8 h-8 rounded-full bg-white border-2 border-stone-400 flex items-center justify-center text-sm font-bold text-stone-400 shadow-inner">3</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Reward & Science Explanation Card -->
+        <div class="bg-amber-50 border-3 border-amber-400 rounded-2xl p-3 shadow-sm flex flex-col gap-2">
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <span class="text-2xl">🎁</span>
+              <div>
+                <div class="text-sm font-extrabold text-amber-900">รางวัลรออยู่!</div>
+                <div class="text-xs text-amber-800">คัดผักครบ 3 ต้นรับเกียรติบัตรเกษตรกรอัจฉริยะ</div>
+              </div>
+            </div>
+            <button id="toggle-science-btn" class="text-xs font-bold bg-green-600 hover:bg-green-700 text-white px-2.5 py-1.5 rounded-xl shadow transition cursor-pointer whitespace-nowrap">
+              💡 หลักการ NDVI
+            </button>
+          </div>
+          <div id="science-box" class="hidden text-xs text-stone-700 bg-white p-2.5 rounded-xl border border-amber-200 leading-relaxed">
+            <strong>NDVI (Normalized Difference Vegetation Index)</strong> ใช้หลักการสะท้อนแสงของใบพืช ใบที่สุขภาพดีจะดูดกลืนแสงสีแดงเพื่อสังเคราะห์แสง แต่ใบที่เริ่มเครียดหรือติดโรคจะสะท้อนแสงผิดปกติ แผ่นกรองสีแดงจึงช่วยกรองแสงสีเขียวออก ทำให้มองเห็นรอยผิดปกติ <strong>"!"</strong> ได้ชัดเจนขึ้น!
+          </div>
+        </div>
+
+      </aside>
+
+      <!-- Right Column: Interactive Farm Garden & Red Filter Paddle -->
+      <section class="lg:col-span-8 flex flex-col gap-3">
+
+        <!-- Farm Garden Bed Arena -->
+        <div id="garden-arena" class="farm-backdrop rounded-3xl border-4 border-stone-800 shadow-xl h-[365px] sm:h-[415px] w-full">
+
+          <!-- Decorative Sky Clouds -->
+          <div class="absolute top-3 left-6 w-16 h-6 bg-white/85 rounded-full pointer-events-none"></div>
+          <div class="absolute top-5 left-12 w-12 h-5 bg-white/85 rounded-full pointer-events-none"></div>
+          <div class="absolute top-3 right-10 w-20 h-6 bg-white/80 rounded-full pointer-events-none"></div>
+
+          <!-- Distant Green Bushes -->
+          <div class="absolute top-[24%] inset-x-0 flex justify-around items-end pointer-events-none opacity-95">
+            <div class="w-16 h-10 bg-green-600 rounded-t-full"></div>
+            <div class="w-24 h-12 bg-green-500 rounded-t-full"></div>
+            <div class="w-20 h-9 bg-green-600 rounded-t-full"></div>
+            <div class="w-28 h-12 bg-green-500 rounded-t-full"></div>
+            <div class="w-16 h-10 bg-green-600 rounded-t-full"></div>
+          </div>
+
+          <!-- Wooden Farm Fence -->
+          <div class="absolute top-[29.5%] inset-x-0 h-2 bg-amber-700 border-y border-amber-950 pointer-events-none"></div>
+          <div class="absolute top-[26.5%] inset-x-0 flex justify-around px-3 pointer-events-none">
+            <div class="w-3 h-11 bg-amber-600 border border-amber-950 rounded-t-sm"></div>
+            <div class="w-3 h-11 bg-amber-600 border border-amber-950 rounded-t-sm"></div>
+            <div class="w-3 h-11 bg-amber-600 border border-amber-950 rounded-t-sm"></div>
+            <div class="w-3 h-11 bg-amber-600 border border-amber-950 rounded-t-sm"></div>
+            <div class="w-3 h-11 bg-amber-600 border border-amber-950 rounded-t-sm"></div>
+            <div class="w-3 h-11 bg-amber-600 border border-amber-950 rounded-t-sm"></div>
+            <div class="w-3 h-11 bg-amber-600 border border-amber-950 rounded-t-sm"></div>
+            <div class="w-3 h-11 bg-amber-600 border border-amber-950 rounded-t-sm"></div>
+          </div>
+
+          <!-- Base Layer: 3x3 Soil Bed with 9 Healthy-Looking Green Vegetables -->
+          <div id="soil-base-grid" class="soil-bed-pattern absolute top-[37%] inset-x-0 bottom-0 grid grid-cols-3 grid-rows-3 p-2 sm:p-4 gap-1 sm:gap-2 items-center justify-items-center">
+            <!-- 9 Plants injected via JS -->
+          </div>
+
+          <!-- Optical Filter Layer (Clipped strictly to the Red Acrylic Paddle!) -->
+          <div id="red-filter-optical-layer">
+            <!-- Changes green vegetables under the paddle into warm orange/red filtered tones -->
+            <div class="red-filter-tint"></div>
+            <div class="red-filter-warmth"></div>
+            <!-- Reveals the hidden dark red "!" spots on the 3 sick plants -->
+            <div id="soil-reveal-grid" class="absolute top-[37%] inset-x-0 bottom-0 grid grid-cols-3 grid-rows-3 p-2 sm:p-4 gap-1 sm:gap-2 items-center justify-items-center">
+              <!-- Hidden "!" markers injected via JS -->
+            </div>
+          </div>
+
+          <!-- Floating Feedback Toast inside Garden -->
+          <div id="garden-toast" class="hidden absolute top-3 left-1/2 -translate-x-1/2 z-40 px-4 py-1.5 rounded-full font-bold text-xs sm:text-sm shadow-lg border-2 pointer-events-none whitespace-nowrap"></div>
+
+          <!-- Draggable Red Acrylic Filter Paddle (แว่นขยาย NDVI จำลอง) -->
+          <div id="ndvi-paddle" style="left: 44%; top: 64%;" title="ลากแผ่นพลาสติกสีแดงเพื่อส่องดูค่า NDVI">
+            <div class="acrylic-frame flex flex-col items-center justify-between p-1.5">
+              <span class="text-[10px] font-extrabold tracking-wider text-white bg-red-950/75 px-2 py-0.5 rounded-full shadow-xs">
+                แว่นขยาย NDVI จำลอง
+              </span>
+              <span class="text-[10px] text-white/95 font-semibold drop-shadow">
+                ลากส่องหาจุด "!"
+              </span>
+            </div>
+            <div class="paddle-handle"></div>
+          </div>
+
+          <!-- Start Curtain Overlay -->
+          <div id="start-overlay" class="absolute inset-0 z-50 bg-stone-950/75 backdrop-blur-xs flex flex-col items-center justify-center p-4 text-center">
+            <div class="bg-white border-4 border-stone-800 rounded-3xl p-5 sm:p-6 max-w-sm shadow-2xl anim-pop">
+              <div class="text-4xl mb-2">🥬🔍</div>
+              <h3 class="text-2xl font-extrabold text-stone-800 mb-1">พร้อมคัดผัก NDVI หรือยัง?</h3>
+              <p class="text-sm text-stone-600 mb-4 leading-relaxed">
+                ลาก <strong>แผ่นพลาสติกสีแดง</strong> ส่องหาผักที่ซ่อนจุดแดง <strong class="text-red-600">"!"</strong> และกดเลือกให้ครบ <strong>3 ต้น</strong> ภายใน <strong>15 วินาที!</strong>
+              </p>
+              <button id="start-btn" class="w-full py-3.5 px-6 bg-gradient-to-b from-green-500 to-green-700 hover:from-green-400 hover:to-green-600 text-white font-extrabold text-lg rounded-2xl border-b-4 border-green-900 shadow-lg active:translate-y-0.5 transition cursor-pointer">
+                🚀 เริ่มจับเวลา 15 วินาที!
+              </button>
+            </div>
+          </div>
+
+        </div>
+
+        <!-- Bottom Booth Bar: Grass Cutout Border + Share/Restart Buttons + Red LED Timer -->
+        <div class="cardboard-edge-strip bg-amber-900/20 border-2 border-amber-950/30 rounded-2xl p-2.5 sm:p-3 flex flex-wrap items-center justify-between gap-2 relative">
+          
+          <!-- Left Controls -->
+          <div class="flex items-center gap-2 z-10">
+            <button id="restart-btn" class="px-3.5 py-2 bg-amber-100 hover:bg-amber-200 text-stone-800 font-bold text-sm rounded-xl border-2 border-stone-700 shadow active:scale-95 transition cursor-pointer">
+              🔄 สุ่มแปลงใหม่
+            </button>
+            <button id="share-btn" class="px-3.5 py-2 bg-sky-500 hover:bg-sky-600 text-white font-bold text-sm rounded-xl border-2 border-sky-800 shadow active:scale-95 transition flex items-center gap-1.5 cursor-pointer">
+              <span>🔗</span>
+              <span>แชร์ลิงก์เกม</span>
+            </button>
+          </div>
+
+          <!-- Right Digital Red LED Timer + Stopwatch Icon -->
+          <div class="flex items-center gap-2.5 bg-stone-200 border-3 border-stone-700 px-3 py-1.5 rounded-2xl shadow-md z-10 ml-auto">
+            <div id="led-timer" class="led-timer-box px-3.5 py-1 rounded-lg text-2xl sm:text-3xl font-black">
+              00:15
+            </div>
+            <!-- Craft Stopwatch Icon -->
+            <div class="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-white border-3 border-slate-700 flex items-center justify-center shadow-inner relative">
+              <div class="w-2.5 h-1.5 bg-slate-700 absolute -top-2 rounded-t-sm"></div>
+              <svg viewBox="0 0 36 36" class="w-7 h-7">
+                <circle cx="18" cy="18" r="14" fill="#e3f2fd" stroke="#37474f" stroke-width="2"/>
+                <line x1="18" y1="18" x2="18" y2="8" stroke="#d32f2f" stroke-width="2.5" stroke-linecap="round"/>
+                <line x1="18" y1="18" x2="25" y2="18" stroke="#37474f" stroke-width="2" stroke-linecap="round"/>
+                <circle cx="18" cy="18" r="2" fill="#37474f"/>
+              </svg>
+            </div>
+          </div>
+
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <!-- Result & Share Modal -->
+  <div id="result-modal" class="hidden fixed inset-0 z-50 bg-stone-950/75 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white border-4 border-stone-800 rounded-3xl max-w-md w-full p-5 sm:p-6 text-center shadow-2xl anim-pop relative">
+      
+      <div id="result-emoji" class="text-5xl sm:text-6xl mb-2">🏆</div>
+      <h2 id="result-title" class="text-2xl sm:text-3xl font-extrabold text-stone-800 mb-1">
+        ยินดีด้วย! เจอครบ 3 ต้นแล้ว
+      </h2>
+      <p id="result-desc" class="text-sm sm:text-base text-stone-600 mb-4">
+        รับรางวัลไปเลย! คุณคัดผักที่มีค่า NDVI ผิดปกติได้ครบทันเวลา!
+      </p>
+
+      <!-- Score Summary -->
+      <div class="bg-amber-50 border-2 border-amber-300 rounded-2xl p-3 mb-4 grid grid-cols-2 gap-2 text-center">
+        <div>
+          <div class="text-xs text-stone-500 font-bold">คัดผักป่วยได้</div>
+          <div id="result-found" class="text-xl font-extrabold text-green-700">3 / 3 ต้น</div>
+        </div>
+        <div>
+          <div class="text-xs text-stone-500 font-bold">เวลาที่เหลือ</div>
+          <div id="result-time" class="text-xl font-extrabold text-red-600">00:08 วิ</div>
+        </div>
+      </div>
+
+      <!-- Shareable Challenge Link Box -->
+      <div class="bg-sky-50 border-2 border-sky-200 rounded-2xl p-3 mb-4 text-left">
+        <div class="text-xs font-bold text-sky-900 mb-1.5 flex items-center justify-between">
+          <span>🔗 ลิงก์ส่งต่อ & ท้าเพื่อนเล่นแปลงนี้:</span>
+          <span id="copy-badge" class="text-green-600 font-extrabold hidden">คัดลอกแล้ว! ✓</span>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <input id="share-url-input" type="text" readonly class="w-full text-xs bg-white border border-sky-300 rounded-xl px-2.5 py-2 text-stone-700 font-mono focus:outline-none">
+          <button id="copy-url-btn" class="px-3 py-2 bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold rounded-xl whitespace-nowrap shadow active:scale-95 transition cursor-pointer">
+            คัดลอกลิงก์
+          </button>
+        </div>
+      </div>
+
+      <!-- Modal Action Buttons -->
+      <div class="flex flex-col sm:flex-row gap-2.5">
+        <button id="share-score-btn" class="flex-1 py-3 px-4 bg-gradient-to-b from-sky-400 to-sky-600 hover:from-sky-300 hover:to-sky-500 text-white font-extrabold rounded-2xl border-b-4 border-sky-800 shadow active:translate-y-0.5 transition cursor-pointer">
+          📲 แชร์ชวนเพื่อนเล่น
+        </button>
+        <button id="play-again-btn" class="flex-1 py-3 px-4 bg-gradient-to-b from-green-500 to-green-700 hover:from-green-400 hover:to-green-600 text-white font-extrabold rounded-2xl border-b-4 border-green-900 shadow active:translate-y-0.5 transition cursor-pointer">
+          🔄 เล่นรอบใหม่
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Global Toast Banner -->
+  <div id="global-toast" class="hidden fixed bottom-5 left-1/2 -translate-x-1/2 z-50 bg-stone-900 text-white px-5 py-2.5 rounded-full text-xs sm:text-sm font-bold shadow-xl border border-stone-700 text-center max-w-[92vw]">
+    คัดลอกลิงก์และข้อความชวนเพื่อนแล้ว! นำไปวางส่งต่อได้เลย 🎉
+  </div>
+
+  <script>
+    /**
+     * Web Audio API Sound Synthesizer (Zero external audio dependencies)
+     */
+    class SoundController {
+      constructor() {
+        this.ctx = null;
+        this.muted = false;
+      }
+
+      unlock() {
+        if (!this.ctx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (AudioCtx) this.ctx = new AudioCtx();
+        }
+        if (this.ctx && this.ctx.state === 'suspended') {
+          this.ctx.resume();
+        }
+      }
+
+      tone(freq, type, duration, vol = 0.2, delay = 0) {
+        if (this.muted) return;
+        this.unlock();
+        if (!this.ctx) return;
+
+        const now = this.ctx.currentTime + delay;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, now);
+
+        gain.gain.setValueAtTime(vol, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + duration);
+      }
+
+      tick(urgent = false) {
+        this.tone(urgent ? 980 : 720, 'sine', 0.06, urgent ? 0.16 : 0.08);
+      }
+
+      success() {
+        this.tone(587.33, 'triangle', 0.14, 0.25, 0);     // D5
+        this.tone(880.00, 'triangle', 0.25, 0.28, 0.08);  // A5
+      }
+
+      error() {
+        this.tone(185, 'sawtooth', 0.18, 0.18, 0);
+        this.tone(145, 'sawtooth', 0.22, 0.18, 0.08);
+      }
+
+      win() {
+        [523.25, 659.25, 783.99, 1046.50].forEach((freq, i) => {
+          this.tone(freq, 'triangle', 0.28, 0.25, i * 0.11);
+        });
+      }
+
+      lose() {
+        [392.00, 349.23, 311.13, 261.63].forEach((freq, i) => {
+          this.tone(freq, 'sawtooth', 0.28, 0.16, i * 0.15);
+        });
+      }
+    }
+
+    const sound = new SoundController();
+
+    /**
+     * Game Configuration & State
+     */
+    const GRID_SIZE = 9;
+    const TARGET_TOTAL = 3;
+    const ROUND_SECONDS = 15;
+
+    const game = {
+      active: false,
+      timeLeft: ROUND_SECONDS,
+      timerId: null,
+      targets: new Set(),
+      found: new Set(),
+      paddleX: 0,
+      paddleY: 0,
+      dragging: false,
+      dragStartX: 0,
+      dragStartY: 0,
+      dragMoved: false
+    };
+
+    // DOM References
+    const gardenArena = document.getElementById('garden-arena');
+    const soilBaseGrid = document.getElementById('soil-base-grid');
+    const soilRevealGrid = document.getElementById('soil-reveal-grid');
+    const opticalLayer = document.getElementById('red-filter-optical-layer');
+    const ndviPaddle = document.getElementById('ndvi-paddle');
+    const ledTimer = document.getElementById('led-timer');
+    const progressDots = document.getElementById('progress-dots');
+    const startOverlay = document.getElementById('start-overlay');
+    const gardenToast = document.getElementById('garden-toast');
+    const resultModal = document.getElementById('result-modal');
+
+    /**
+     * Parse Challenge Seed from URL (?seed=1-4-7) so shared links can replay the exact same board!
+     */
+    function parseTargetsFromURL() {
+      try {
+        const params = new URLSearchParams(window.location.search);
+        const seed = params.get('seed');
+        if (seed) {
+          const parts = seed.split('-').map(n => parseInt(n, 10)).filter(n => !isNaN(n) && n >= 0 && n < GRID_SIZE);
+          const unique = new Set(parts);
+          if (unique.size === TARGET_TOTAL) {
+            document.getElementById('challenge-banner').classList.remove('hidden');
+            return unique;
+          }
+        }
+      } catch (e) {}
+      return null;
+    }
+
+    /**
+     * Generate 3 Random Unique Vegetable Indices (0..8)
+     */
+    function pickRandomTargets() {
+      const set = new Set();
+      while (set.size < TARGET_TOTAL) {
+        set.add(Math.floor(Math.random() * GRID_SIZE));
+      }
+      return set;
+    }
+
+    /**
+     * Build Shareable URL with current board seed & score metadata
+     */
+    function buildShareableURL() {
+      const seedStr = Array.from(game.targets).sort((a, b) => a - b).join('-');
+      try {
+        const url = new URL(window.location.href);
+        url.searchParams.set('seed', seedStr);
+        return url.toString();
+      } catch (e) {
+        return `${window.location.href.split('?')[0]}?seed=${seedStr}`;
+      }
+    }
+
+    /**
+     * SVG Artwork for a Lush Green Lettuce Plant (Normal Eye View)
+     */
+    function getLettuceSVG() {
+      return `
+        <svg viewBox="0 0 120 110" class="w-20 h-20 sm:w-24 sm:h-24 drop-shadow-md pointer-events-none select-none">
+          <ellipse cx="60" cy="96" rx="34" ry="9" fill="rgba(22, 10, 6, 0.58)" />
+          <!-- Outer Leaves -->
+          <path d="M60 95 C30 95, 14 75, 22 54 C12 44, 18 28, 34 25 C38 12, 54 10, 60 20 C66 10, 82 12, 86 25 C102 28, 108 44, 98 54 C106 75, 90 95, 60 95 Z"
+                fill="#689f38" stroke="#2e5a1c" stroke-width="3.5" stroke-linejoin="round"/>
+          <!-- Middle Crisp Leaves -->
+          <path d="M60 92 C38 90, 26 72, 32 54 C24 45, 30 32, 42 30 C46 20, 56 20, 60 27 C64 20, 74 20, 78 30 C90 32, 96 45, 88 54 C94 72, 82 90, 60 92 Z"
+                fill="#8bc34a" stroke="#33691e" stroke-width="2.5"/>
+          <!-- Inner Tender Leaves -->
+          <path d="M60 88 C45 86, 38 72, 43 56 C39 48, 44 38, 52 38 C56 32, 64 32, 68 38 C76 38, 81 48, 77 56 C82 72, 75 86, 60 88 Z"
+                fill="#aed581"/>
+          <!-- Leaf Veins -->
+          <path d="M60 90 L60 40 M60 74 L42 60 M60 66 L78 52 M60 54 L46 42 M60 50 L74 40"
+                stroke="#e6ee9c" stroke-width="3" stroke-linecap="round" opacity="0.88"/>
+        </svg>
+      `;
+    }
+
+    /**
+     * SVG Artwork for the Hidden Dark Red Spot + "!" (Visible ONLY through Red NDVI Filter)
+     */
+    function getHiddenRedSpotSVG() {
+      return `
+        <div class="w-20 h-20 sm:w-24 sm:h-24 flex items-center justify-center pointer-events-none">
+          <svg viewBox="0 0 100 100" class="w-12 h-12 sm:w-14 sm:h-14 drop-shadow">
+            <polygon points="50,8 61,25 81,21 76,40 93,52 76,64 81,83 61,79 50,96 39,79 19,83 24,64 7,52 24,40 19,21 39,25"
+                     fill="#b71c1c" stroke="#4a0000" stroke-width="3.5"/>
+            <text x="50" y="65" text-anchor="middle" fill="#1a0000" font-family="Kanit, sans-serif" font-weight="900" font-size="40">!</text>
+          </svg>
+        </div>
+      `;
+    }
+
+    /**
+     * Render the 3x3 Vegetable Garden (Both Base Layer & Optical Reveal Layer)
+     */
+    function renderGardenBoard() {
+      soilBaseGrid.innerHTML = '';
+      soilRevealGrid.innerHTML = '';
+
+      for (let i = 0; i < GRID_SIZE; i++) {
+        const isSick = game.targets.has(i);
+        const isFound = game.found.has(i);
+
+        // 1. Base Plant Button
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.dataset.idx = i;
+        btn.className = 'plant-btn relative flex items-center justify-center w-full h-full rounded-2xl focus:outline-none cursor-pointer';
+        btn.innerHTML = getLettuceSVG();
+
+        if (isFound) {
+          const badge = document.createElement('div');
+          badge.className = 'absolute inset-0 flex items-center justify-center pointer-events-none anim-pop';
+          badge.innerHTML = `
+            <div class="bg-red-600 text-white border-3 border-white rounded-full px-2.5 py-1 shadow-lg flex items-center gap-1 font-extrabold text-xs sm:text-sm">
+              <span>⚠️ พบผักป่วย!</span>
+            </div>
+          `;
+          btn.appendChild(badge);
+        }
+
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          onPlantSelect(i, btn);
+        });
+
+        soilBaseGrid.appendChild(btn);
+
+        // 2. Optical Filter Reveal Slot (Shows red "!" spot inside the red paddle)
+        const revealCell = document.createElement('div');
+        revealCell.className = 'flex items-center justify-center w-full h-full';
+        if (isSick && !isFound) {
+          revealCell.innerHTML = getHiddenRedSpotSVG();
+        }
+        soilRevealGrid.appendChild(revealCell);
+      }
+    }
+
+    /**
+     * Update Found Progress Circles (1, 2, 3)
+     */
+    function updateProgressDots() {
+      const dots = progressDots.children;
+      const count = game.found.size;
+      for (let i = 0; i < TARGET_TOTAL; i++) {
+        if (i < count) {
+          dots[i].className = 'w-8 h-8 rounded-full bg-green-500 border-2 border-green-800 flex items-center justify-center text-sm font-extrabold text-white shadow anim-pop';
+          dots[i].textContent = '✓';
+        } else {
+          dots[i].className = 'w-8 h-8 rounded-full bg-white border-2 border-stone-400 flex items-center justify-center text-sm font-bold text-stone-400 shadow-inner';
+          dots[i].textContent = i + 1;
+        }
+      }
+    }
+
+    /**
+     * Show Temporary Toast Pill inside Garden
+     */
+    let gardenToastTimer = null;
+    function notifyGarden(msg, type = 'ok') {
+      clearTimeout(gardenToastTimer);
+      gardenToast.textContent = msg;
+      gardenToast.className = type === 'ok'
+        ? 'absolute top-3 left-1/2 -translate-x-1/2 z-40 px-4 py-1.5 rounded-full font-bold text-xs sm:text-sm shadow-lg border-2 pointer-events-none whitespace-nowrap bg-green-600 text-white border-white anim-pop'
+        : 'absolute top-3 left-1/2 -translate-x-1/2 z-40 px-4 py-1.5 rounded-full font-bold text-xs sm:text-sm shadow-lg border-2 pointer-events-none whitespace-nowrap bg-amber-500 text-stone-950 border-white anim-pop';
+      gardenToast.classList.remove('hidden');
+      gardenToastTimer = setTimeout(() => {
+        gardenToast.classList.add('hidden');
+      }, 1150);
+    }
+
+    /**
+     * Handle Selecting a Vegetable Plant
+     */
+    function onPlantSelect(index, btnElement) {
+      if (!game.active) return;
+
+      if (game.found.has(index)) {
+        notifyGarden('ต้นนี้คัดแยกไปแล้ว!', 'warn');
+        return;
+      }
+
+      if (game.targets.has(index)) {
+        // Correct sick plant selected!
+        game.found.add(index);
+        sound.success();
+        updateProgressDots();
+        renderGardenBoard();
+        syncOpticalClipMask();
+
+        const left = TARGET_TOTAL - game.found.size;
+        if (left > 0) {
+          notifyGarden(`เก่งมาก! เจอผักป่วยแล้ว (เหลืออีก ${left} ต้น)`, 'ok');
+        } else {
+          finishRound(true);
+        }
+      } else {
+        // Healthy plant selected by mistake
+        sound.error();
+        btnElement.classList.remove('anim-shake');
+        void btnElement.offsetWidth;
+        btnElement.classList.add('anim-shake');
+        notifyGarden('ต้นนี้ปกติ! ใช้แผ่นแดงส่องหาจุด "!"', 'warn');
+      }
+    }
+
+    /**
+     * Update 7-Segment Red LED Timer
+     */
+    function renderTimer() {
+      const s = Math.max(0, game.timeLeft);
+      ledTimer.textContent = `00:${s < 10 ? '0' + s : s}`;
+      if (s <= 5 && game.active) {
+        ledTimer.classList.add('led-urgent');
+      } else {
+        ledTimer.classList.remove('led-urgent');
+      }
+    }
+
+    /**
+     * Start / Reset a Round
+     */
+    function startRound(useCustomSeed = false) {
+      sound.unlock();
+      clearInterval(game.timerId);
+
+      game.active = true;
+      game.timeLeft = ROUND_SECONDS;
+      game.found = new Set();
+
+      if (useCustomSeed) {
+        const urlTargets = parseTargetsFromURL();
+        game.targets = urlTargets || pickRandomTargets();
+      } else {
+        game.targets = pickRandomTargets();
+        // Clean URL seed when user explicitly starts a fresh random board
+        try {
+          const cleanUrl = new URL(window.location.href);
+          cleanUrl.searchParams.delete('seed');
+          window.history.replaceState({}, '', cleanUrl.toString());
+          document.getElementById('challenge-banner').classList.add('hidden');
+        } catch (e) {}
+      }
+
+      startOverlay.classList.add('hidden');
+      resultModal.classList.add('hidden');
+      gardenToast.classList.add('hidden');
+
+      renderTimer();
+      updateProgressDots();
+      renderGardenBoard();
+
+      const rect = gardenArena.getBoundingClientRect();
+      positionPaddle(rect.width * 0.45, rect.height * 0.65);
+
+      game.timerId = setInterval(() => {
+        game.timeLeft -= 1;
+        renderTimer();
+
+        if (game.timeLeft > 0) {
+          sound.tick(game.timeLeft <= 5);
+        } else {
+          finishRound(false);
+        }
+      }, 1000);
+    }
+
+    /**
+     * End Round (Win or Time Up)
+     */
+    function finishRound(won) {
+      game.active = false;
+      clearInterval(game.timerId);
+      ledTimer.classList.remove('led-urgent');
+
+      const emojiEl = document.getElementById('result-emoji');
+      const titleEl = document.getElementById('result-title');
+      const descEl = document.getElementById('result-desc');
+      const foundEl = document.getElementById('result-found');
+      const timeEl = document.getElementById('result-time');
+
+      foundEl.textContent = `${game.found.size} / ${TARGET_TOTAL} ต้น`;
+      timeEl.textContent = `00:${game.timeLeft < 10 ? '0' + game.timeLeft : game.timeLeft} วิ`;
+
+      if (won) {
+        sound.win();
+        triggerConfetti();
+        emojiEl.textContent = '🏆🎉';
+        titleEl.textContent = 'ยินดีด้วย! เจอครบ 3 ต้นแล้ว';
+        titleEl.className = 'text-2xl sm:text-3xl font-extrabold text-green-700 mb-1';
+        descEl.textContent = 'รับรางวัลไปเลย! คุณใช้แว่นขยาย NDVI คัดผักป่วยได้ครบทันเวลา!';
+      } else {
+        sound.lose();
+        // Reveal remaining sick plants
+        game.targets.forEach(idx => game.found.add(idx));
+        renderGardenBoard();
+
+        emojiEl.textContent = '⏰🥬';
+        titleEl.textContent = 'หมดเวลา 15 วินาทีแล้ว!';
+        titleEl.className = 'text-2xl sm:text-3xl font-extrabold text-red-600 mb-1';
+        descEl.textContent = 'ลากแผ่นพลาสติกสีแดงส่องหาจุด "!" ที่ซ่อนอยู่ แล้วรีบกดเลือกให้ครบ 3 ต้นนะ!';
+      }
+
+      document.getElementById('share-url-input').value = buildShareableURL();
+      setTimeout(() => {
+        resultModal.classList.remove('hidden');
+      }, won ? 350 : 700);
+    }
+
+    /**
+     * Synchronize Red Acrylic Paddle Coordinates & Optical Filter Clip-Path
+     */
+    function positionPaddle(x, y) {
+      const rect = gardenArena.getBoundingClientRect();
+      const pw = ndviPaddle.offsetWidth;
+      const ph = ndviPaddle.offsetHeight;
+
+      const clampedX = Math.max(pw * 0.35, Math.min(rect.width - pw * 0.35, x));
+      const clampedY = Math.max(ph * 0.35, Math.min(rect.height - ph * 0.35, y));
+
+      game.paddleX = clampedX;
+      game.paddleY = clampedY;
+
+      ndviPaddle.style.left = `${clampedX}px`;
+      ndviPaddle.style.top = `${clampedY}px`;
+
+      syncOpticalClipMask();
+    }
+
+    function syncOpticalClipMask() {
+      const aw = gardenArena.offsetWidth;
+      const ah = gardenArena.offsetHeight;
+      const pw = ndviPaddle.offsetWidth;
+      const ph = ndviPaddle.offsetHeight;
+
+      const left = Math.max(0, game.paddleX - pw / 2);
+      const top = Math.max(0, game.paddleY - ph / 2);
+      const right = Math.max(0, aw - (game.paddleX + pw / 2));
+      const bottom = Math.max(0, ah - (game.paddleY + ph / 2));
+
+      opticalLayer.style.clipPath = `inset(${top}px ${right}px ${bottom}px ${left}px round 12px)`;
+    }
+
+    /**
+     * Pointer & Touch Dragging for Red Plastic Paddle + Tap-Through to Plants
+     */
+    function getArenaPoint(clientX, clientY) {
+      const rect = gardenArena.getBoundingClientRect();
+      return {
+        x: clientX - rect.left,
+        y: clientY - rect.top
+      };
+    }
+
+    ndviPaddle.addEventListener('pointerdown', (e) => {
+      game.dragging = true;
+      ndviPaddle.setPointerCapture(e.pointerId);
+      game.dragStartX = e.clientX;
+      game.dragStartY = e.clientY;
+      game.dragMoved = false;
+    });
+
+    ndviPaddle.addEventListener('pointermove', (e) => {
+      if (!game.dragging) return;
+      if (Math.abs(e.clientX - game.dragStartX) > 5 || Math.abs(e.clientY - game.dragStartY) > 5) {
+        game.dragMoved = true;
+      }
+      const pt = getArenaPoint(e.clientX, e.clientY);
+      positionPaddle(pt.x, pt.y);
+    });
+
+    ndviPaddle.addEventListener('pointerup', (e) => {
+      if (!game.dragging) return;
+      game.dragging = false;
+      ndviPaddle.releasePointerCapture(e.pointerId);
+
+      // If tapped without dragging, pass click through to the plant underneath the red sheet!
+      if (!game.dragMoved && game.active) {
+        ndviPaddle.style.pointerEvents = 'none';
+        const targetUnder = document.elementFromPoint(e.clientX, e.clientY);
+        ndviPaddle.style.pointerEvents = 'auto';
+
+        if (targetUnder) {
+          const plantBtn = targetUnder.closest('.plant-btn');
+          if (plantBtn) {
+            onPlantSelect(parseInt(plantBtn.dataset.idx, 10), plantBtn);
+          }
+        }
+      }
+    });
+
+    // Clicking/tapping anywhere else in the garden slides the red filter there smoothly
+    gardenArena.addEventListener('pointerdown', (e) => {
+      if (e.target.closest('#ndvi-paddle') || e.target.closest('#start-overlay')) return;
+      const pt = getArenaPoint(e.clientX, e.clientY);
+      positionPaddle(pt.x, pt.y);
+    });
+
+    window.addEventListener('resize', () => {
+      const rect = gardenArena.getBoundingClientRect();
+      if (rect.width > 0) {
+        positionPaddle(rect.width * 0.45, rect.height * 0.65);
+      }
+    });
+
+    /**
+     * Copy & Share Link Helpers
+     */
+    function copyToClipboard(text) {
+      const temp = document.createElement('input');
+      temp.value = text;
+      document.body.appendChild(temp);
+      temp.select();
+      temp.setSelectionRange(0, 99999);
+      document.execCommand('copy');
+      document.body.removeChild(temp);
+    }
+
+    function showGlobalToast(message) {
+      const el = document.getElementById('global-toast');
+      el.textContent = message;
+      el.classList.remove('hidden');
+      setTimeout(() => el.classList.add('hidden'), 2800);
+    }
+
+    async function shareGame(customText) {
+      const url = buildShareableURL();
+      const text = customText || 'มาเล่นเกม "เซนเซอร์ตาเปล่า: คัดผัก NDVI" ลากแผ่นกรองสีแดงส่องหาผักป่วยให้ครบ 3 ต้นใน 15 วินาทีกัน!';
+
+      if (navigator.share) {
+        try {
+          await navigator.share({
+            title: 'เซนเซอร์ตาเปล่า: คัดผัก NDVI',
+            text: text,
+            url: url
+          });
+          return;
+        } catch (err) {
+          // Fallback to clipboard copy
+        }
+      }
+
+      copyToClipboard(`${text}\n${url}`);
+      showGlobalToast('คัดลอกลิงก์และข้อความชวนเพื่อนแล้ว! นำไปวางส่งต่อได้เลย 🎉');
+    }
+
+    // Share & Copy Event Listeners
+    document.getElementById('share-btn').addEventListener('click', () => shareGame());
+
+    document.getElementById('copy-url-btn').addEventListener('click', () => {
+      copyToClipboard(buildShareableURL());
+      const badge = document.getElementById('copy-badge');
+      badge.classList.remove('hidden');
+      setTimeout(() => badge.classList.add('hidden'), 2500);
+    });
+
+    document.getElementById('share-score-btn').addEventListener('click', () => {
+      const won = game.found.size === TARGET_TOTAL;
+      const msg = won
+        ? `ฉันคัดผักป่วย NDVI เจอครบ 3 ต้น เหลือเวลา ${game.timeLeft} วินาที! 🏆 มาลองเล่นด่านเดียวกันแข่งกับฉัน:`
+        : `ฉันคัดผักป่วย NDVI ได้ ${game.found.size}/3 ต้น ลองมาส่องแผ่นกรองสีแดงหาให้ครบใน 15 วินาทีดูสิ!`;
+      shareGame(msg);
+    });
+
+    // Main UI Button Listeners
+    document.getElementById('start-btn').addEventListener('click', () => startRound(true));
+    document.getElementById('restart-btn').addEventListener('click', () => startRound(false));
+    document.getElementById('play-again-btn').addEventListener('click', () => startRound(false));
+
+    document.getElementById('sound-btn').addEventListener('click', () => {
+      sound.muted = !sound.muted;
+      document.getElementById('sound-icon').textContent = sound.muted ? '🔇' : '🔊';
+    });
+
+    document.getElementById('toggle-science-btn').addEventListener('click', () => {
+      document.getElementById('science-box').classList.toggle('hidden');
+    });
+
+    /**
+     * Celebration Confetti Animation
+     */
+    function triggerConfetti() {
+      const canvas = document.getElementById('confetti-canvas');
+      const ctx = canvas.getContext('2d');
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+
+      const palette = ['#ff1744', '#00e676', '#ffea00', '#2979ff', '#ff9100'];
+      const pieces = Array.from({ length: 85 }, () => ({
+        x: Math.random() * canvas.width,
+        y: Math.random() * canvas.height - canvas.height,
+        w: Math.random() * 10 + 6,
+        h: Math.random() * 6 + 4,
+        color: palette[Math.floor(Math.random() * palette.length)],
+        vy: Math.random() * 4 + 2.5,
+        vx: (Math.random() - 0.5) * 3,
+        angle: Math.random() * 360,
+        spin: (Math.random() - 0.5) * 10
+      }));
+
+      let frame = 0;
+      function loop() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        pieces.forEach(p => {
+          p.x += p.vx;
+          p.y += p.vy;
+          p.angle += p.spin;
+          ctx.save();
+          ctx.translate(p.x, p.y);
+          ctx.rotate((p.angle * Math.PI) / 180);
+          ctx.fillStyle = p.color;
+          ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+          ctx.restore();
+        });
+        frame++;
+        if (frame < 145) {
+          requestAnimationFrame(loop);
+        } else {
+          ctx.clearRect(0, 0, canvas.width, canvas.height);
+        }
+      }
+      loop();
+    }
+
+    // Initial Preview Board Setup
+    window.addEventListener('load', () => {
+      game.targets = parseTargetsFromURL() || pickRandomTargets();
+      renderGardenBoard();
+      const rect = gardenArena.getBoundingClientRect();
+      positionPaddle(rect.width * 0.44, rect.height * 0.64);
+    });
+  </script>
+</body>
+</html>
